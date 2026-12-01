@@ -1142,6 +1142,55 @@ function gameLength(){
  if(!counts.includes(game.length))game.length=6;
  return teamField('Questions par partie','<select onchange="game.length=Number(this.value)">'+options(counts.map(n=>[n,n+' questions']),game.length)+'</select>');
 }
+function createLexiqueMusic(gameArea) {
+  const panel = document.createElement('section');
+  panel.setAttribute('aria-label', 'Musique du Lexique Game');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  const player = document.createElement('div');
+  panel.append(toggle, player);
+  gameArea.before(panel);
+  const preference = 'boulanger.lexique.muet';
+  let muted = false;
+  let cue = '';
+  try { muted = localStorage.getItem(preference) === '1'; } catch {}
+  function draw() {
+    toggle.textContent = muted ? 'Rétablir le son' : 'Couper le son';
+    player.replaceChildren();
+    if (!cue || muted) return;
+    const opening = cue === 'opening';
+    const id = opening ? 'XnAK78RyKpc' : '04854XqcfCY';
+    const frame = document.createElement('iframe');
+    frame.title = opening ? 'Hymne de la Ligue des champions' : 'Queen · We Are the Champions';
+    frame.width = '356'; frame.height = '201';
+    frame.style.cssText = 'display:block;max-width:100%;border:0';
+    frame.allow = 'autoplay; encrypted-media; fullscreen';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1' + (opening ? '&start=18' : '');
+    const link = document.createElement('a');
+    link.href = 'https://youtu.be/' + id + (opening ? '?t=18' : '');
+    link.target = '_blank'; link.rel = 'noopener';
+    link.textContent = 'Ouvrir sur YouTube';
+    player.append(frame, link);
+  }
+  toggle.onclick = () => {
+    muted = !muted;
+    try { localStorage.setItem(preference, muted ? '1' : '0'); } catch {}
+    draw();
+  };
+  draw();
+  return {
+    play(next) { cue = next; draw(); },
+    stop() { if (cue) { cue = ''; draw(); } },
+    show(visible) { panel.hidden = !visible; }
+  };
+}
+const gameMusic = createLexiqueMusic(zone);
+function finishLexiqueGame(){
+  game.phase='end';
+  if(game.scores.some(score=>score>0))gameMusic.play('win');else gameMusic.stop();
+  paintGame();
+}
 function startGame(){
  if(game.source==='newTeams'&&!game.groups&&!spinTeams())return;
  for(let i=0;i<game.count;i++)cleanTeamName(i);
@@ -1152,7 +1201,7 @@ function startGame(){
   game.deck=Array.from({length:game.length},(_,i)=>piles[order[i%3]].pop());
   game.deck=shuffled(game.deck);
  }else game.deck=shuffled(pool).slice(0,game.length);
- game.scores=Array(game.count).fill(0);game.round=0;game.phase='play';game.history=[];prepareRound();
+ game.scores=Array(game.count).fill(0);game.round=0;game.phase='play';game.history=[];prepareRound();gameMusic.play('opening');
 }
 function prepareRound(){
  game.revealed=false;game.ballots=Array.from({length:game.count},()=>({picks:[],locked:false}));paintGame();
@@ -1193,7 +1242,7 @@ function playView(){
  }).join('');
  let footer;
  if(game.revealed){
-  footer=box('Réponse '+answerLetters(keys)+' · '+esc(term),esc(why))+'<div class="actions">'+(game.round+1<game.deck.length?B('Question suivante','game.round++;prepareRound()','primary'):'')+(game.history.length>=6?B('Afficher le classement',"game.phase='end';paintGame()",'primary'):'')+'</div>';
+  footer=box('Réponse '+answerLetters(keys)+' · '+esc(term),esc(why))+'<div class="actions">'+(game.round+1<game.deck.length?B('Question suivante','game.round++;prepareRound()','primary'):'')+(game.history.length>=6?B('Afficher le classement',"finishLexiqueGame()",'primary'):'')+'</div>';
  }else footer='<button class="primary" '+(game.ballots.every(b=>b.locked)?'':'disabled')+' onclick="revealRound()">Révéler et compter les points</button>';
  return '<div class="ey">Question '+(game.round+1)+' / '+game.deck.length+' · '+gameParts[part]+'</div><h2>'+esc(q)+'</h2><p>'+keys.length+' choix par équipe. Faites justifier la réponse à l’oral, puis figez-la.</p>'+labels+'<div class="gx-cards">'+teamRows+'</div>'+footer;
 }
@@ -1205,6 +1254,8 @@ function endView(){
 }
 const gameCache='1mcva-exit-30-v1';
 function paintGame(){
+ gameMusic.show(true);
+ if(game.phase==='setup')gameMusic.stop();
  zone.innerHTML=game.phase==='setup'?setupGame():game.phase==='play'?playView():endView();
  try{
   if(game.phase==='setup')sessionStorage.removeItem(gameCache);
@@ -1216,6 +1267,7 @@ try{
  const g=JSON.parse(sessionStorage.getItem(gameCache));
  if(g&&['play','end'].includes(g.phase)&&Array.isArray(g.deck)&&g.deck.every(i=>rounds[i])&&g.deck[g.round]!=null&&g.ballots?.length===g.count&&g.history?.length<=g.deck.length)Object.assign(game,g);
 }catch{}
+gameDlg.addEventListener('close',()=>gameMusic.stop());
 $('launchGame').onclick=openGame;$('backCourse').onclick=()=>gameDlg.close();
 
 const minutes=[4,5,2,12,5,4,12,8,3];
